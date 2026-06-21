@@ -1,6 +1,7 @@
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import os
 import random
+import numpy as np
 import math
 from fake_data import generate_person
 
@@ -8,643 +9,499 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FONT_DIR = os.path.join(BASE_DIR, "..", "data", "fonts")
 
 
-
-def load_fonts() -> dict:
+def load_fonts():
+    def tf(name, size):
+        return ImageFont.truetype(os.path.join(FONT_DIR, name), size)
     return {
-        "regular": ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Regular.ttf"), 16
-        ),
-        "bold": ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Bold.ttf"), 18
-        ),
-        "small": ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Regular.ttf"), 13
-        ),
-        "small_bold": ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Bold.ttf"), 13
-        ),
-        "title": ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Bold.ttf"), 20
-        ),
-        "large_title": ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Bold.ttf"), 24
-        ),
-        "dev": ImageFont.truetype(
-            os.path.join(FONT_DIR, "NotoSansDevanagari-Regular.ttf"), 15
-        ),
-        "dev_bold": ImageFont.truetype(
-            os.path.join(FONT_DIR, "NotoSansDevanagari-Bold.ttf"), 17
-        ),
-        "dev_large": ImageFont.truetype(
-            os.path.join(FONT_DIR, "NotoSansDevanagari-Bold.ttf"), 20
-        ),
-        "dev_small": ImageFont.truetype(
-            os.path.join(FONT_DIR, "NotoSansDevanagari-Regular.ttf"), 13
-        ),
+        "r11": tf("LiberationSans-Regular.ttf", 11),
+        "r12": tf("LiberationSans-Regular.ttf", 12),
+        "r13": tf("LiberationSans-Regular.ttf", 13),
+        "r14": tf("LiberationSans-Regular.ttf", 14),
+        "r16": tf("LiberationSans-Regular.ttf", 16),
+        "b11": tf("LiberationSans-Bold.ttf", 11),
+        "b12": tf("LiberationSans-Bold.ttf", 12),
+        "b13": tf("LiberationSans-Bold.ttf", 13),
+        "b14": tf("LiberationSans-Bold.ttf", 14),
+        "b16": tf("LiberationSans-Bold.ttf", 16),
+        "b18": tf("LiberationSans-Bold.ttf", 18),
+        "b20": tf("LiberationSans-Bold.ttf", 20),
+        "b24": tf("LiberationSans-Bold.ttf", 24),
+        "b28": tf("LiberationSans-Bold.ttf", 28),
+        "d11": tf("NotoSansDevanagari-Regular.ttf", 11),
+        "d12": tf("NotoSansDevanagari-Regular.ttf", 12),
+        "d13": tf("NotoSansDevanagari-Regular.ttf", 13),
+        "d14": tf("NotoSansDevanagari-Regular.ttf", 14),
+        "d16": tf("NotoSansDevanagari-Regular.ttf", 16),
+        "d18": tf("NotoSansDevanagari-Regular.ttf", 18),
+        "db14": tf("NotoSansDevanagari-Bold.ttf", 14),
+        "db16": tf("NotoSansDevanagari-Bold.ttf", 16),
+        "db18": tf("NotoSansDevanagari-Bold.ttf", 18),
+        "db20": tf("NotoSansDevanagari-Bold.ttf", 20),
+        "db22": tf("NotoSansDevanagari-Bold.ttf", 22),
     }
 
-
-def draw_nepal_emblem_simple(draw, cx, cy, radius=22, color="#8B0000"):
-    """Simple geometric approximation of Nepal emblem."""
-    # Outer circle
-    draw.ellipse(
-        [cx - radius, cy - radius, cx + radius, cy + radius],
-        outline=color, width=2
-    )
-    # Inner star-like shape (simplified)
-    for i in range(8):
-        angle = i * math.pi / 4
-        x1 = cx + (radius * 0.3) * math.cos(angle)
-        y1 = cy + (radius * 0.3) * math.sin(angle)
-        x2 = cx + (radius * 0.8) * math.cos(angle)
-        y2 = cy + (radius * 0.8) * math.sin(angle)
-        draw.line([(x1, y1), (x2, y2)], fill=color, width=1)
-    draw.ellipse(
-        [cx - 6, cy - 6, cx + 6, cy + 6],
-        fill=color
-    )
+def to_dev(n: str) -> str:
+    return n.translate(str.maketrans("0123456789", "०१२३४५६७८९"))
 
 
-def draw_stamp_circle(draw, cx, cy, radius=38, text1="", text2="", color="#6B35B8"):
-    """Draw a circular official stamp."""
-    draw.ellipse(
-        [cx - radius, cy - radius, cx + radius, cy + radius],
-        outline=color, width=2
-    )
-    draw.ellipse(
-        [cx - radius + 4, cy - radius + 4,
-         cx + radius - 4, cy + radius - 4],
-        outline=color, width=1
-    )
-    if text1:
-        font = ImageFont.truetype(
-            os.path.join(FONT_DIR, "NotoSansDevanagari-Regular.ttf"), 9
-        )
-        draw.text((cx, cy - 10), text1, font=font,
-                  fill=color, anchor="mm")
-    if text2:
-        font = ImageFont.truetype(
-            os.path.join(FONT_DIR, "LiberationSans-Regular.ttf"), 8
-        )
-        draw.text((cx, cy + 8), text2, font=font,
-                  fill=color, anchor="mm")
+# ─────────────────────────────────────────────
+# SHARED HELPERS
+# ─────────────────────────────────────────────
+def draw_emblem(draw, cx, cy, r=28, color="#8B0000"):
+    draw.ellipse([cx-r, cy-r, cx+r, cy+r], outline=color, width=2)
+    draw.ellipse([cx-r+3, cy-r+3, cx+r-3, cy+r-3], outline=color, width=1)
+    draw.arc([cx-9, cy-r+4, cx+9, cy-r+16], 200, 340, fill=color, width=2)
+    for angle_deg in range(0, 360, 45):
+        a = math.radians(angle_deg)
+        x1 = cx + (r-12)*math.cos(a)
+        y1 = cy + (r-12)*math.sin(a)
+        x2 = cx + (r-5)*math.cos(a)
+        y2 = cy + (r-5)*math.sin(a)
+        draw.line([(x1,y1),(x2,y2)], fill=color, width=1)
+    pts = [(cx-14,cy+8),(cx-5,cy-5),(cx+2,cy+5),(cx+2,cy+5),(cx+9,cy-6),(cx+16,cy+8)]
+    draw.polygon([pts[0],pts[1],pts[2]], fill=color)
+    draw.polygon([pts[3],pts[4],pts[5]], fill=color)
+    draw.ellipse([cx-4, cy+4, cx+4, cy+10], fill=color)
 
 
-def add_paper_texture(img: Image.Image) -> Image.Image:
-    """Add subtle noise to simulate paper texture."""
-    import numpy as np
+def draw_emblem_watermark(img, cx, cy, r=110, color=(180,160,120), alpha=40):
+    overlay = Image.new("RGBA", img.size, (0,0,0,0))
+    d = ImageDraw.Draw(overlay)
+    wc = color + (alpha,)
+    d.ellipse([cx-r, cy-r, cx+r, cy+r], outline=wc, width=4)
+    d.ellipse([cx-r+8, cy-r+8, cx+r-8, cy+r-8], outline=wc, width=2)
+    for angle_deg in range(0, 360, 30):
+        a = math.radians(angle_deg)
+        x1 = cx + (r-20)*math.cos(a)
+        y1 = cy + (r-20)*math.sin(a)
+        x2 = cx + (r-6)*math.cos(a)
+        y2 = cy + (r-6)*math.sin(a)
+        d.line([(x1,y1),(x2,y2)], fill=wc, width=2)
+    pts = [(cx-40,cy+20),(cx-12,cy-20),(cx+5,cy+10),
+           (cx+5,cy+10),(cx+22,cy-22),(cx+44,cy+20)]
+    d.polygon([pts[0],pts[1],pts[2]], fill=wc)
+    d.polygon([pts[3],pts[4],pts[5]], fill=wc)
+    base = img.convert("RGBA")
+    return Image.alpha_composite(base, overlay).convert("RGB")
+
+
+def stamp_circle(draw, cx, cy, r=44, texts=None, color="#4A35AA"):
+    draw.ellipse([cx-r, cy-r, cx+r, cy+r], outline=color, width=3)
+    draw.ellipse([cx-r+5, cy-r+5, cx+r-5, cy+r-5], outline=color, width=1)
+    if texts:
+        fd = ImageFont.truetype(os.path.join(FONT_DIR,"NotoSansDevanagari-Regular.ttf"),10)
+        fl = ImageFont.truetype(os.path.join(FONT_DIR,"LiberationSans-Regular.ttf"),9)
+        total = len(texts)
+        for i,(txt,is_dev) in enumerate(texts):
+            yoff = cy - (total-1)*7 + i*14
+            draw.text((cx,yoff), txt, font=(fd if is_dev else fl),
+                      fill=color, anchor="mm")
+
+
+def fingerprint_box(draw, bx, by, bw, bh, color="#6868B0"):
+    draw.rectangle([bx,by,bx+bw,by+bh], outline="#000000", width=1)
+    cx, cy = bx+bw//2, by+bh//2-4
+    for i in range(5, min(bw,bh)//2 - 2, 5):
+        ox, oy = random.randint(-2,2), random.randint(-2,2)
+        draw.ellipse([cx-i+ox, cy-int(i*0.72)+oy,
+                      cx+i+ox, cy+int(i*0.72)+oy],
+                     outline=color, width=1)
+    draw.ellipse([cx-3,cy-3,cx+3,cy+3], fill=color)
+
+
+def signature_scribble(draw, x, y, w=90, h=26, color="#CC0000", seed=None):
+    if seed: random.seed(seed)
+    pts = [(x, y+h//2)]
+    step = w // 9
+    for i in range(1,10):
+        pts.append((x + i*step, y + random.randint(3, h-3)))
+    for i in range(len(pts)-1):
+        draw.line([pts[i], pts[i+1]], fill=color, width=2)
+        if random.random() > 0.65:
+            mx = (pts[i][0]+pts[i+1][0])//2
+            my = (pts[i][1]+pts[i+1][1])//2
+            draw.arc([mx-5,my-5,mx+5,my+5], 0, 280, fill=color, width=2)
+
+
+def scan_effect(img: Image.Image) -> Image.Image:
     arr = np.array(img).astype(np.float32)
-    noise = np.random.normal(0, 4, arr.shape)
-    arr = np.clip(arr + noise, 0, 255).astype(np.uint8)
-    return Image.fromarray(arr)
+    arr += np.random.normal(0, 4, arr.shape)
+    h, w = arr.shape[:2]
+    Y,X = np.ogrid[:h,:w]
+    dist = np.sqrt(((X-w/2)/(w/2))**2 + ((Y-h/2)/(h/2))**2)
+    arr *= (1 - 0.10*dist)[:,:,np.newaxis]
+    arr = np.clip(arr, 0, 255).astype(np.uint8)
+    out = Image.fromarray(arr)
+    return out.filter(ImageFilter.GaussianBlur(0.35))
 
 
 # ─────────────────────────────────────────────
-# CITIZENSHIP CARD — FRONT SIDE (Nepali)
+# CITIZENSHIP FRONT
 # ─────────────────────────────────────────────
-def build_citizenship_front(person: dict, size=(700, 480)) -> Image.Image:
-    """
-    Matches real citizenship front:
-    - Cream/yellow background
-    - Devanagari header with ministry name
-    - District office name
-    - Photo top-left
-    - Handwritten-style Devanagari fields
-    - Red stamp signatures
-    """
-    img = Image.new("RGB", size, color="#FAF3DC")
+def build_citizenship_front(person: dict) -> Image.Image:
+    W, H = 720, 510
+    img = Image.new("RGB", (W,H), "#F6EFC8")
     draw = ImageDraw.Draw(img)
-    fonts = load_fonts()
-    w, h = size
+    f = load_fonts()
 
-    # Subtle grid pattern (real docs have faint printed grid)
-    for x in range(0, w, 18):
-        draw.line([(x, 0), (x, h)], fill="#E8DFB0", width=1)
-    for y in range(0, h, 18):
-        draw.line([(0, y), (w, y)], fill="#E8DFB0", width=1)
+    for x in range(0,W,14): draw.line([(x,0),(x,H)], fill="#EDE4A6", width=1)
+    for y in range(0,H,14): draw.line([(0,y),(W,y)], fill="#EDE4A6", width=1)
 
-    # Outer border — double line
-    draw.rectangle([3, 3, w-3, h-3], outline="#8B6914", width=2)
-    draw.rectangle([7, 7, w-7, h-7], outline="#8B6914", width=1)
+    draw.rectangle([3,3,W-3,H-3], outline="#7A6010", width=2)
+    draw.rectangle([8,8,W-8,H-8], outline="#A08828", width=1)
 
-    # Nepal emblem — top left of header
-    draw_nepal_emblem_simple(draw, 55, 45, radius=28, color="#8B0000")
+    draw_emblem(draw, 52, 54, r=32, color="#8B0000")
 
-    # Header text — centered
-    draw.text((w//2, 14), "नेपाल सरकार", font=fonts["dev_large"],
-              fill="#8B0000", anchor="mt")
-    draw.text((w//2, 40), "गृह मन्त्रालय", font=fonts["dev_bold"],
-              fill="#222222", anchor="mt")
+    stamp_circle(draw, W-60, 60, r=56,
+                 texts=[("जिल्ला प्रशासन",True),
+                        ("कार्यालय",True),
+                        (person["issued_district"],False)],
+                 color="#3D2A90")
+    stamp_circle(draw, W-22, 128, r=28,
+                 texts=[("नेपाल सरकार",True)], color="#2E2080")
 
-    # District office line — dynamic from person data
-    district_line = f"जिल्ला प्रशासन कार्यालय, {person['issued_district']}"
-    draw.text((w//2, 62), district_line, font=fonts["dev_bold"],
-              fill="#8B0000", anchor="mt")
+    draw.text((W//2, 8),  "नेपाल सरकार",  font=f["db22"], fill="#111", anchor="mt")
+    draw.text((W//2, 36), "गृह मन्त्रालय", font=f["db18"], fill="#111", anchor="mt")
+    draw.text((W//2, 60),
+              f"जिल्ला प्रशासन कार्यालय, {person['issued_district']}",
+              font=f["db16"], fill="#CC0000", anchor="mt")
 
-    # Underline
-    draw.line([(30, 88), (w-30, 88)], fill="#8B6914", width=1)
+    draw.line([(18,88),(W-18,88)],   fill="#7A6010", width=1)
+    draw.text((W//2,92), "नेपाली नागरिकताको प्रमाणपत्र",
+              font=f["db20"], fill="#111", anchor="mt")
+    draw.line([(18,122),(W-18,122)], fill="#7A6010", width=2)
 
-    # Document title
-    draw.text((w//2, 93), "नेपाली नागरिकताको प्रमाणपत्र",
-              font=fonts["dev_large"], fill="#222222", anchor="mt")
+    cn = person["citizenship_no"]
+    draw.text((18,126), f"ना.प्र.नं: {to_dev(cn[:7])}",
+              font=f["d12"], fill="#222")
+    draw.text((18,142), to_dev(cn.split('-')[-1]),
+              font=f["db16"], fill="#111")
 
-    draw.line([(30, 120), (w-30, 120)], fill="#8B6914", width=1)
+    PX,PY,PW,PH = 18,158,118,152
+    draw.rectangle([PX,PY,PX+PW,PY+PH], outline="#555", width=2, fill="#C8BFA0")
+    draw.text((PX+PW//2, PY+PH//2), "फोटो", font=f["d14"], fill="#777", anchor="mm")
 
-    # Citizenship number — top left
-    draw.text((18, 128), f"ना.प्र.नं: {person['citizenship_no']}",
-              font=fonts["dev_small"], fill="#333333")
+    FX, VX, RX, ROW = 146, 320, W-16, 28
+    y = 158
 
-    # Photo box — left side
-    photo_x, photo_y = 18, 145
-    photo_w, photo_h = 130, 160
-    draw.rectangle(
-        [photo_x, photo_y, photo_x + photo_w, photo_y + photo_h],
-        outline="#555555", width=1, fill="#C8C0A8"
-    )
-    draw.text(
-        (photo_x + photo_w//2, photo_y + photo_h//2),
-        "फोटो", font=fonts["dev"], fill="#666666", anchor="mm"
-    )
+    dob = person["dob"].split("/")
+    dob_str = f"साल {to_dev(dob[2])}  महिना {to_dev(dob[1])}  गते {to_dev(dob[0])}"
 
-    # Fields — Devanagari labels with values
-    field_x = 165
-    y = 135
+    rows = [
+        ("नाम, थर",           person["full_name"],                                    True),
+        ("जन्मस्थान",          person["district"],                                     True),
+        ("स्थायी बासस्थान",    f"जिल्ला {person['district']}",                        True),
+        ("गा.वि.स./उ.म.न.पा.", person["address"],                                     True),
+        ("जन्ममिति",           dob_str,                                                True),
+        ("बाबुको नामथर",       f"{random.choice(['Ram','Hari','Shyam'])} {person['full_name'].split()[-1]}", True),
+        ("देगाना",             "नागरिकता",                                             False),
+        ("आमाको नामथर",       "—",                                                    False),
+        ("पत्नी/पतिको नामथर", "—",                                                    False),
+        ("ठेगाना",             person["address"],                                      False),
+    ]
 
-    def dev_field(label, value, ypos):
-        draw.text((field_x, ypos), f"{label} : ", font=fonts["dev_small"],
-                  fill="#333333")
-        # Value in slightly different style (simulating handwritten)
-        draw.text((field_x + 160, ypos), value, font=fonts["dev"],
-                  fill="#111111")
-        return ypos + 26
+    for label, value, show_right in rows:
+        draw.text((FX, y+3), label+" :", font=f["d12"], fill="#333")
+        draw.text((VX, y+3), value,      font=f["d13"], fill="#111")
+        if show_right:
+            draw.text((RX, y+3), "नागरिकता", font=f["d11"], fill="#444", anchor="ra")
+        draw.line([(FX, y+ROW),(W-16, y+ROW)], fill="#B0A060", width=1)
+        y += ROW
 
-    y = dev_field("नाम, थर", person["full_name"], y)
-    y = dev_field("जन्मस्थान", person["district"], y)
-    y = dev_field("स्थायी बासस्थान", f"जिल्ला {person['district']}", y)
-    y = dev_field("गा.वि.स./न.पा.", person["address"], y)
-    y = dev_field("जन्ममिति", f"साल {person['dob']}", y)
-    y = dev_field("बाबुको नामथर", f"{person['full_name']} को बाबु", y)
+    SY = PY+PH+10
+    signature_scribble(draw, PX, SY, w=100, h=22, color="#CC0000",
+                       seed=hash(person["full_name"]))
+    draw.text((PX, SY+26), person["full_name"].split()[0][:6]+" राई",
+              font=f["db14"], fill="#CC0000")
+    draw.text((PX, SY+42), "शाखा अधिकृत", font=f["db14"], fill="#CC0000")
 
-    # Mother name field
-    dev_field("आमाको नामथर", "—", y)
+    draw.line([(16,H-24),(W-16,H-24)], fill="#7A6010", width=1)
+    draw.text((W//2,H-14), "यो प्रमाणपत्र अरुलाई हस्तान्तरण गर्न पाइँदैन।",
+              font=f["d11"], fill="#555", anchor="mm")
 
-    # Stamp — top right corner (purple/blue official stamp)
-    draw_stamp_circle(
-        draw, w - 70, 75, radius=52,
-        text1="जिल्ला प्रशासन",
-        text2=person['issued_district'],
-        color="#4A3580"
-    )
-
-    # Red signature stamp — bottom left area
-    draw.text((photo_x, photo_y + photo_h + 12),
-              person["full_name"][:8], font=fonts["dev_small"],
-              fill="#CC0000")
-    draw.text((photo_x, photo_y + photo_h + 28),
-              "शाखा अधिकृत", font=fonts["dev_small"],
-              fill="#CC0000")
-
-    # Bottom border line
-    draw.line([(15, h-30), (w-15, h-30)], fill="#8B6914", width=1)
-    draw.text((w//2, h-20),
-              "यो प्रमाणपत्र अरुलाई हस्तान्तरण गर्न पाइँदैन।",
-              font=fonts["dev_small"], fill="#555555", anchor="mm")
-
-    return add_paper_texture(img)
+    return scan_effect(img)
 
 
 # ─────────────────────────────────────────────
-# CITIZENSHIP CARD — BACK SIDE (English)
+# CITIZENSHIP BACK
 # ─────────────────────────────────────────────
-def build_citizenship_back(person: dict, size=(700, 480)) -> Image.Image:
-    """
-    Matches real citizenship back:
-    - White background
-    - English printed fields
-    - Fingerprint boxes bottom-left
-    - Official signature bottom-right
-    - Formal bordered box layout
-    """
-    img = Image.new("RGB", size, color="#FFFFFF")
+def build_citizenship_back(person: dict) -> Image.Image:
+    W, H = 720, 510
+    img = Image.new("RGB", (W,H), "#FFFFFF")
     draw = ImageDraw.Draw(img)
-    fonts = load_fonts()
-    w, h = size
+    f = load_fonts()
 
-    # Outer box
-    draw.rectangle([10, 10, w-10, h-10], outline="#000000", width=2)
+    draw.rectangle([10,8,W-10,H-8],   outline="#000", width=2)
+    draw.rectangle([13,11,W-13,H-11], outline="#000", width=1)
 
-    # Header line inside box
-    header_text = (
-        "Government of Nepal has issued this Citizenship "
-        "Certificate with following details:"
-    )
-    draw.text((w//2, 22), header_text, font=fonts["small_bold"],
-              fill="#000000", anchor="mt")
-    draw.line([(12, 42), (w-12, 42)], fill="#000000", width=1)
+    draw.text((W//2,16),
+        "Government of Nepal has issued this Citizenship Certificate with following details:",
+        font=f["b12"], fill="#000", anchor="mt")
+    draw.line([(14,36),(W-14,36)], fill="#000", width=1)
 
-    # Citizenship number — prominent, colored
-    draw.text((20, 50), "Citizenship Certificate No. ",
-              font=fonts["small_bold"], fill="#000000")
-    draw.text((240, 50), person["citizenship_no"],
-              font=fonts["small_bold"], fill="#CC0000")
+    y = 42
+    draw.text((20,y), "Citizenship Certificate No.", font=f["b13"], fill="#000")
+    draw.text((238,y),
+        f"0{cn.split('-')[0]}/{cn.split('-')[1]}  —  {cn.split('-')[-1]}"
+        if (cn := person["citizenship_no"]) else "",
+        font=f["b13"], fill="#CC0000")
+    draw.line([(14,y+20),(W-14,y+20)], fill="#000", width=1)
+    y += 26
 
-    # Fields
-    y = 75
+    dob = person["dob"].split("/")
+    sex = random.choice(["M.","F."])
 
-    def eng_field(label, value, ypos, label_color="#000000", val_color="#000000"):
-        draw.text((20, ypos), label, font=fonts["small_bold"],
-                  fill=label_color)
-        draw.text((230, ypos), value, font=fonts["regular"],
-                  fill=val_color)
-        return ypos + 26
+    def eng_row(label, value, extra=None):
+        nonlocal y
+        draw.text((20,y),  label, font=f["b12"], fill="#000")
+        draw.text((215,y), value, font=f["r13"], fill="#000")
+        if extra:
+            draw.text((W-115,y), extra, font=f["b12"], fill="#000")
+        draw.line([(14,y+22),(W-14,y+22)], fill="#999", width=1)
+        y += 26
 
-    y = eng_field("Full Name (in block):", person["full_name"].upper(), y)
+    eng_row("Full Name (in block):",       person["full_name"].upper(), extra=f"Sex: {sex}")
+    eng_row("Date of Birth (AD):",         f"Year {dob[2]}    Month {dob[1]}    Day {dob[0]}")
+    eng_row("Birth Place (in block):",     person["district"].upper())
+    eng_row("Permanent Address (in block):", f"District  {person['district'].upper()}")
 
-    # DOB split into components like real doc
-    dob_parts = person["dob"].split("/")
-    dob_str = f"Year {dob_parts[2]}   Month {dob_parts[1]}   Day {dob_parts[0]}"
-    y = eng_field("Date of Birth (AD):", dob_str, y)
+    ward = random.randint(1,32)
+    draw.text((20,y),    "VDC/Municipality/Sub/Metropolis", font=f["b12"], fill="#000")
+    draw.text((265,y),   person["address"],   font=f["r12"], fill="#000")
+    draw.text((W-110,y), f"Ward No. {ward:02d}", font=f["b12"], fill="#000")
+    draw.line([(14,y+20),(W-14,y+20)], fill="#000", width=2)
+    y += 26
 
-    y = eng_field("Birth Place (in block):", person["district"].upper(), y)
-    y = eng_field(
-        "Permanent Address (in block):",
-        f"District  {person['district'].upper()}",
-        y
-    )
-    draw.text((230, y - 26 + 18),
-              f"VDC/Municipality  {person['address']}   Ward No. {random.randint(1, 32)}",
-              font=fonts["small"], fill="#000000")
-
-    y += 16
-
-    # Nepali law reference line
-    draw.line([(12, y), (w-12, y)], fill="#000000", width=1)
-    y += 8
-    draw.text(
-        (20, y),
+    draw.text((20,y),
         "नेपाल नागरिकता ऐन, २०६३ बमोजिम यो नागरिकताको प्रमाणपत्र दिइएको छ।",
-        font=fonts["dev_small"], fill="#000000"
-    )
-    y += 22
-    draw.text((20, y), "प्रमाणपत्र पाउनेको दस्तखत :",
-              font=fonts["dev_small"], fill="#000000")
-    draw.text((400, y), "नागरिकताको किसिम: वंशज",
-              font=fonts["dev_small"], fill="#000000")
-
-    y += 30
-    draw.line([(12, y), (w-12, y)], fill="#000000", width=1)
+        font=f["d12"], fill="#000")
+    y += 20
+    draw.text((20,y),    "प्रमाणपत्र पाउनेको दस्तखत :", font=f["d12"], fill="#000")
+    draw.text((W//2,y),  "नागरिकताको किसिम: वंशज",     font=f["d12"], fill="#000")
+    y += 18
+    draw.line([(14,y),(W-14,y)], fill="#000", width=1)
     y += 8
 
-    # Fingerprint section
-    draw.text((20, y), "औंठाको छाप", font=fonts["dev_small"],
-              fill="#000000")
+    draw.text((20,y), "औंठाको छाप", font=f["d12"], fill="#000")
     y += 18
+    fp_y = y
+    for i,lbl in enumerate(["(दायाँ)","(बायाँ)"]):
+        bx = 20 + i*118
+        fingerprint_box(draw, bx, fp_y, 105, 92, color="#6868B0")
+        draw.text((bx+52, fp_y+96), lbl, font=f["d11"], fill="#000", anchor="mt")
 
-    # Two fingerprint boxes
-    fp_labels = ["(दायाँ)", "(बायाँ)"]
-    for i, label in enumerate(fp_labels):
-        bx = 20 + i * 110
-        by = y
-        draw.rectangle([bx, by, bx + 95, by + 80],
-                       outline="#000000", width=1)
-        draw.text((bx + 47, by + 40), "~", font=fonts["title"],
-                  fill="#9090D0", anchor="mm")
-        draw.ellipse([bx + 15, by + 10, bx + 80, by + 75],
-                     outline="#9090D0", width=1)
-        draw.text((bx + 47, by + 85), label,
-                  font=fonts["dev_small"], fill="#000000", anchor="mt")
+    rx, ry = 268, fp_y
+    draw.text((rx,ry), "प्रमाणपत्र दिने अधिकारीको", font=f["d12"], fill="#000")
+    ry += 18
+    draw.text((rx,ry), "दस्तखत", font=f["d12"], fill="#000")
+    draw.line([(rx+58,ry+10),(W-18,ry+10)], fill="#000", width=1)
+    ry += 24
+    signature_scribble(draw, rx, ry, w=130, h=28, color="#CC0000",
+                       seed=hash(person["citizenship_no"]))
+    ry += 36
+    draw.text((rx,ry), "नाम थर :", font=f["d12"], fill="#CC0000")
+    signature_scribble(draw, rx+70, ry, w=100, h=16, color="#CC0000",
+                       seed=hash(person["full_name"])^42)
+    ry += 22
+    draw.text((rx,ry), "दर्जा :",  font=f["d12"], fill="#CC0000")
+    ry += 22
+    draw.text((rx,ry), f"मिति : {to_dev(person['issued_date'])}",
+              font=f["db14"], fill="#CC0000")
 
-    # Official signature section — right side
-    sig_x = w - 240
-    draw.text((sig_x, y), "प्रमाणपत्र दिने अधिकारीको",
-              font=fonts["dev_small"], fill="#000000")
-    draw.text((sig_x, y + 18), "दस्तखत :", font=fonts["dev_small"],
-              fill="#000000")
+    stamp_circle(draw, W-72, H-62, r=48,
+                 texts=[("जिल्ला प्रशासन",True),(person["issued_district"],False)],
+                 color="#CC0000")
 
-    # Signature scribble simulation
-    sig_y = y + 38
-    for j in range(3):
-        draw.arc(
-            [sig_x + j*20, sig_y, sig_x + j*20 + 40, sig_y + 20],
-            start=0, end=180, fill="#CC0000", width=2
-        )
-
-    draw.text((sig_x, sig_y + 28), f"नाम थर : {person['full_name']}",
-              font=fonts["dev_small"], fill="#CC0000")
-    draw.text((sig_x, sig_y + 46), f"दर्जा :", font=fonts["dev_small"],
-              fill="#CC0000")
-    draw.text((sig_x, sig_y + 62),
-              f"मिति : {person['issued_date']}",
-              font=fonts["dev_small"], fill="#CC0000")
-
-    # Bottom stamp
-    draw_stamp_circle(
-        draw, sig_x + 60, sig_y + 100, radius=38,
-        text1="अधिकृत", text2="Nepal Govt",
-        color="#CC0000"
-    )
-
-    # Bottom footer
-    draw.line([(12, h-28), (w-12, h-28)], fill="#000000", width=1)
-    draw.text(
-        (w//2, h-18),
+    draw.line([(14,H-24),(W-14,H-24)], fill="#000", width=1)
+    draw.text((W//2,H-14),
         "यो प्रमाणपत्र कसैले फेला पाएमा नजिकको जिल्ला प्रशासन कार्यालयमा बुझाइदिनुहोला।",
-        font=fonts["dev_small"], fill="#333333", anchor="mm"
-    )
+        font=f["d11"], fill="#333", anchor="mm")
 
     return img
 
 
 # ─────────────────────────────────────────────
-# PAN CARD
+# PAN CARD — LANDSCAPE
 # ─────────────────────────────────────────────
-def build_pan_card(person: dict, size=(500, 720)) -> Image.Image:
-    """
-    Matches real PAN card:
-    - Portrait orientation
-    - White background with subtle watermark
-    - Blue 'Permanent Account Number Card' banner
-    - Government of Nepal + IRD on right (rotated feel)
-    - Fields listed vertically
-    - Photo bottom center
-    - Officer signature + date
-    """
-    img = Image.new("RGB", size, color="#FFFFFF")
+def build_pan_card(person: dict) -> Image.Image:
+    W, H = 760, 478
+    img = Image.new("RGB", (W,H), "#FAFAF8")
     draw = ImageDraw.Draw(img)
-    fonts = load_fonts()
-    w, h = size
+    f = load_fonts()
 
-    # Subtle watermark pattern (diagonal lines)
-    import math
-    for i in range(-h, w + h, 22):
-        draw.line([(i, 0), (i + h, h)], fill="#F0F0F0", width=1)
+    for i in range(-H, W+H, 18):
+        draw.line([(i,0),(i+H,H)], fill="#F0EEE8", width=1)
 
-    # Outer border
-    draw.rectangle([4, 4, w-4, h-4], outline="#CCCCCC", width=2)
-
-    # Nepal emblem — top right
-    draw_nepal_emblem_simple(draw, w - 55, 55, radius=38, color="#8B0000")
-
-    # Government header — top
-    draw.text((w//2 - 30, 18), "Government of Nepal",
-              font=fonts["bold"], fill="#333333")
-    draw.text((w//2 - 30, 42), "Inland Revenue Department",
-              font=fonts["regular"], fill="#555555")
-
-    # Blue banner — "Permanent Account Number Card"
-    draw.rectangle([0, 85, w, 135], fill="#1A6BBF")
-    draw.text((w//2, 110), "Permanent Account Number Card",
-              font=fonts["bold"], fill="#FFFFFF", anchor="mm")
-
-    # PAN number — large and prominent
-    y = 155
-    draw.text((20, y), "PAN :", font=fonts["bold"], fill="#CC0000")
-    draw.text((90, y), person["pan_no"], font=fonts["large_title"],
-              fill="#000000")
-
-    y += 45
-    draw.line([(15, y), (w-15, y)], fill="#DDDDDD", width=1)
-    y += 15
-
-    # Fields
-    def pan_field(label, value, ypos):
-        draw.text((20, ypos), f"{label}:", font=fonts["small_bold"],
-                  fill="#555555")
-        draw.text((20, ypos + 18), value, font=fonts["regular"],
-                  fill="#111111")
-        draw.line([(15, ypos + 38), (w-15, ypos + 38)],
-                  fill="#EEEEEE", width=1)
-        return ypos + 50
-
-    y = pan_field("Name", person["full_name"], y)
-    y = pan_field("Address", person["address"], y)
-    y = pan_field("Father's Name", f"{person['full_name']} Prasad", y)
-    y = pan_field("Date of Birth", person["dob"], y)
-    y = pan_field("ID No.", str(random.randint(10, 99)), y)
-
-    # Photo box — center
-    photo_w, photo_h = 110, 130
-    px = (w - photo_w) // 2
-    draw.rectangle([px, y, px + photo_w, y + photo_h],
-                   outline="#888888", width=1, fill="#DDDDDD")
-    draw.text((px + photo_w//2, y + photo_h//2), "Photo",
-              font=fonts["small"], fill="#888888", anchor="mm")
-    y += photo_h + 20
-
-    # Signature section
-    draw.line([(15, y), (w-15, y)], fill="#CCCCCC", width=1)
-    y += 10
-
-    # Signature scribble
-    for j in range(4):
-        draw.arc(
-            [20 + j * 30, y, 50 + j * 30, y + 18],
-            start=30, end=210, fill="#000000", width=2
-        )
-    y += 28
-
-    draw.text((20, y), f"Officer: {person['full_name']}",
-              font=fonts["small"], fill="#333333")
-    y += 18
-    draw.text((20, y), f"Date: {person['issued_date']}",
-              font=fonts["small"], fill="#333333")
-
-    # Bottom quote (matches real PAN card)
-    y += 30
-    draw.rectangle([0, y, w, h], fill="#F8F8F8")
-    draw.text(
-        (w//2, y + 15),
-        '"Our tax is for our own development and',
-        font=fonts["small"], fill="#CC0000", anchor="mt"
-    )
-    draw.text(
-        (w//2, y + 30),
-        'for a prosperous Nepal."',
-        font=fonts["small"], fill="#CC0000", anchor="mt"
-    )
-
-    return img
-
-
-# ─────────────────────────────────────────────
-# DRIVING LICENSE
-# ─────────────────────────────────────────────
-def build_driving_license(person: dict, size=(780, 500)) -> Image.Image:
-    """
-    Matches real driving license:
-    - Green holographic-style background
-    - Red 'GOVERNMENT OF NEPAL' + 'DRIVING LICENSE' header
-    - Nepal emblem center, flag top-right
-    - Chip card left side
-    - Structured field layout
-    - Photo top-right (redacted box in real doc)
-    - Two signature boxes bottom
-    - DOI and DOE dates
-    """
-    # Green holographic base
-    img = Image.new("RGB", size, color="#D4EDDA")
+    img  = draw_emblem_watermark(img, W//2+30, H//2+20, r=130, color=(160,130,90), alpha=35)
     draw = ImageDraw.Draw(img)
-    fonts = load_fonts()
-    w, h = size
 
-    # Green gradient simulation (layered rects)
-    for i in range(0, h, 4):
-        alpha = int(200 + 55 * math.sin(i * 0.05))
-        green = min(255, 160 + i // 5)
-        draw.rectangle([0, i, w, i + 4],
-                       fill=(180, green, 185))
+    draw.rectangle([4,4,W-4,H-4], outline="#BBBBBB", width=2)
+    draw_emblem(draw, 52, 44, r=34, color="#8B0000")
 
-    # Holographic diagonal shimmer lines
-    for i in range(0, w + h, 12):
-        draw.line([(i, 0), (i - h, h)],
-                  fill=(255, 255, 255, 40), width=1)
+    draw.text((W//2, 10), "Government of Nepal",      font=f["b18"], fill="#CC0000", anchor="mt")
+    draw.text((W//2, 36), "Inland Revenue Department", font=f["b14"], fill="#CC0000", anchor="mt")
 
-    # Outer border
-    draw.rectangle([3, 3, w-3, h-3], outline="#2E7D32", width=3)
-    draw.rectangle([7, 7, w-7, h-7], outline="#1B5E20", width=1)
+    PW, PH = 88, 102
+    PX, PY = W-PW-14, 8
+    draw.rectangle([PX,PY,PX+PW,PY+PH], outline="#888", width=1, fill="#DDDDDD")
+    hcx, hcy = PX+PW//2, PY+28
+    draw.ellipse([hcx-16,hcy-16,hcx+16,hcy+16], fill="#AAAAAA")
+    draw.ellipse([hcx-24,hcy+18,hcx+24,hcy+50], fill="#AAAAAA")
 
-    # Header — red text
-    draw.text((w//2, 14), "GOVERNMENT OF NEPAL",
-              font=fonts["large_title"], fill="#CC0000", anchor="mt")
-    draw.text((w//2, 42), "DRIVING LICENSE",
-              font=fonts["title"], fill="#CC0000", anchor="mt")
-    draw.line([(20, 68), (w-20, 68)], fill="#2E7D32", width=2)
+    BY = 68
+    draw.rectangle([0,BY,W,BY+42], fill="#1565C0")
+    draw.text((W//2, BY+21), "Permanent Account Number Card",
+              font=f["b18"], fill="#FFFFFF", anchor="mm")
 
-    # Nepal emblem — center of card
-    draw_nepal_emblem_simple(draw, w//2, h//2 + 20, radius=45, color="#1B5E20")
+    LX, LVX, y, ROW = 18, 115, BY+56, 38
 
-    # Nepal flag shape — top right (simplified triangle)
-    flag_x, flag_y = w - 60, 14
-    draw.polygon([
-        (flag_x, flag_y),
-        (flag_x + 36, flag_y),
-        (flag_x + 36, flag_y + 22),
-        (flag_x, flag_y + 40),
-    ], fill="#CC0000", outline="#000000")
-    draw.polygon([
-        (flag_x, flag_y),
-        (flag_x + 28, flag_y),
-        (flag_x + 28, flag_y + 16),
-        (flag_x, flag_y + 30),
-    ], fill="#003893")
+    def pan_field(label, value):
+        nonlocal y
+        draw.text((LX,y),  label+":", font=f["b13"], fill="#222")
+        draw.text((LVX,y), value,     font=f["r14"], fill="#111")
+        draw.line([(LX, y+ROW-4),(W//2+40, y+ROW-4)], fill="#DDDDDD", width=1)
+        y += ROW
 
-    # Chip — left side (golden chip look)
-    chip_x, chip_y, chip_w, chip_h = 22, 100, 70, 55
-    draw.rectangle(
-        [chip_x, chip_y, chip_x + chip_w, chip_y + chip_h],
-        fill="#D4AF37", outline="#B8960C", width=2
-    )
-    # Chip contact pattern
+    pan_field("PAN.",          person["pan_no"])
+    pan_field("Name",          person["full_name"])
+    pan_field("Address",       person["address"])
+    pan_field("Father's Name",
+              f"{random.choice(['Ram Prasad','Hari Bahadur','Shyam Lal'])} "
+              f"{person['full_name'].split()[-1]}")
+    pan_field("Date of Birth", person["dob"])
+    pan_field("ID No.",        str(random.randint(40,99)))
+
+    draw.text((LX,y), "Signature:", font=f["b13"], fill="#222")
+    signature_scribble(draw, LVX, y, w=120, h=24, color="#CC0000",
+                       seed=hash(person["pan_no"]))
+
+    RX, RY, RL = W//2+60, PY+PH+14, 95
+
+    def right_field(label, value, ypos):
+        draw.text((RX,ypos),    label+":", font=f["b13"], fill="#222")
+        draw.text((RX+RL,ypos), value,     font=f["r13"], fill="#111")
+        draw.line([(RX,ypos+ROW-4),(W-14,ypos+ROW-4)], fill="#DDDDDD", width=1)
+        return ypos + ROW
+
+    ry = RY
+    ry = right_field("Officer",      f"{random.choice(['Ranjita','Sunita','Kamala'])} Dutta", ry)
+    ry = right_field("Date",         person["issued_date"], ry)
+    ry = right_field("Organization", "Inland Revenue Dept", ry)
+
+    draw.line([(14,H-22),(W-14,H-22)], fill="#CCCCCC", width=1)
+    draw.text((W//2, H-13),
+        '"Our tax is for our own development and for a prosperous Nepal."',
+        font=f["r11"], fill="#CC0000", anchor="mm")
+
+    return scan_effect(img)
+
+
+# ─────────────────────────────────────────────
+# DRIVING LICENSE — LANDSCAPE
+# ─────────────────────────────────────────────
+def build_driving_license(person: dict) -> Image.Image:
+    W, H = 780, 490
+    f = load_fonts()
+
+    img  = Image.new("RGB", (W,H), "#C8E6C9")
+    draw = ImageDraw.Draw(img)
+
+    for row in range(H):
+        g = int(185 + 38*math.sin(row*0.022))
+        r = int(155 + 22*math.cos(row*0.016))
+        b = int(162 + 18*math.sin(row*0.028+1))
+        draw.line([(0,row),(W,row)], fill=(r,g,b))
+
+    for i in range(0,W+H,14):
+        draw.line([(i,0),(max(0,i-H),H)], fill=(255,255,255), width=1)
+
+    img  = draw_emblem_watermark(img, W//2-10, H//2+15, r=110, color=(30,90,30), alpha=28)
+    draw = ImageDraw.Draw(img)
+
+    draw.rectangle([3,3,W-3,H-3], outline="#1B5E20", width=3)
+    draw.rectangle([7,7,W-7,H-7], outline="#388E3C", width=1)
+
+    draw.text((W//2,10), "GOVERNMENT OF NEPAL", font=f["b24"], fill="#CC0000", anchor="mt")
+    draw.text((W//2,40), "DRIVING LICENSE",     font=f["b20"], fill="#CC0000", anchor="mt")
+    draw.line([(18,66),(W-18,66)], fill="#1B5E20", width=2)
+
+    fx, fy = W-62, 8
+    draw.polygon([(fx,fy),(fx+44,fy),(fx+44,fy+28),(fx,fy+50)], fill="#003893")
+    draw.polygon([(fx,fy),(fx+36,fy),(fx+36,fy+22),(fx,fy+40)], fill="#CC0000")
+    draw.ellipse([fx+14,fy+18,fx+22,fy+26], fill="#FFFFFF")
+
+    CX,CY,CW,CH = 18,96,68,52
+    draw.rectangle([CX,CY,CX+CW,CY+CH], fill="#D4AF37", outline="#9A7010", width=2)
     for ci in range(3):
         for cj in range(2):
-            cx = chip_x + 8 + ci * 20
-            cy = chip_y + 8 + cj * 20
-            draw.rectangle([cx, cy, cx + 14, cy + 12],
+            draw.rectangle([CX+6+ci*20, CY+6+cj*20, CX+20+ci*20, CY+18+cj*20],
                            fill="#B8960C", outline="#8B6914", width=1)
 
-    # Left column fields
-    lx = 22
-    y = 82
+    LX, Ly = 18, 72
+    draw.text((LX,Ly),    f"D.L.No.: {person['license_no']}", font=f["b12"], fill="#000")
+    draw.text((LX,Ly+20), f"B.G.:  {random.choice(['A+','B+','AB+','O+'])}", font=f["b12"], fill="#000")
+    draw.text((LX,Ly+80), f"D.O.I.:  {person['issued_date']}", font=f["b12"], fill="#000")
+    draw.text((LX,Ly+102),f"D.O.E.:  {person['dob']}",        font=f["b12"], fill="#000")
 
-    def lic_field_left(label, value, ypos):
-        draw.text((lx, ypos), label, font=fonts["small_bold"],
-                  fill="#1A1A1A")
-        draw.text((lx, ypos + 16), value, font=fonts["small"],
-                  fill="#000000")
-        return ypos + 36
+    RX, RY, LBW = 205, 74, 135
 
-    # DL number and blood group
-    draw.text((lx, y), f"D.L.No.: {person['license_no']}",
-              font=fonts["small_bold"], fill="#000000")
-    y += 20
-    draw.text((lx, y), f"B.G.: {random.choice(['A+','B+','AB+','O+','A-','B-'])}",
-              font=fonts["small_bold"], fill="#000000")
-    y += 48  # skip chip area
-    draw.text((lx, y), f"D.O.I.: {person['issued_date']}",
-              font=fonts["small_bold"], fill="#000000")
-    y += 22
-    draw.text((lx, y), f"D.O.E.: {person['dob']}",
-              font=fonts["small_bold"], fill="#000000")
+    def lic_row(label, value, ypos):
+        draw.text((RX,     ypos), f"{label}:", font=f["b12"], fill="#1A1A1A")
+        draw.text((RX+LBW, ypos), value,       font=f["r12"], fill="#000")
+        return ypos + 24
 
-    # Right column fields
-    rx = 215
-    ry = 80
+    RY = lic_row("Name",           person["full_name"],       RY)
+    RY = lic_row("Address",        f"{person['address']},",   RY)
+    draw.text((RX+LBW, RY), "Nepal", font=f["r12"], fill="#000")
+    RY += 20
+    RY = lic_row("License Office", person["issued_district"], RY)
+    RY = lic_row("D.O.B.",         person["dob"],             RY)
+    RY = lic_row("F/H Name",
+                 f"{random.choice(['Bhakta','Ram','Hari'])} Bahadur "
+                 f"{person['full_name'].split()[-1]}", RY)
+    RY = lic_row("Citizenship No.", person["citizenship_no"], RY)
+    RY = lic_row("Passport No.",    "",                       RY)
+    RY = lic_row("Phone No.",       f"98{random.randint(10000000,99999999)}", RY)
 
-    def lic_field(label, value, ypos):
-        draw.text((rx, ypos), f"{label}:  ", font=fonts["small_bold"],
-                  fill="#1A1A1A")
-        draw.text((rx + 130, ypos), value, font=fonts["small"],
-                  fill="#000000")
-        return ypos + 26
+    draw.text((W-118, 192), "Category:", font=f["b12"], fill="#000")
+    draw.text((W-60,  192), "A",         font=f["b16"], fill="#000")
 
-    ry = lic_field("Name", person["full_name"], ry)
-    ry = lic_field(
-        "Address",
-        f"{person['address']}, Nepal",
-        ry
-    )
-    ry += 6
-    ry = lic_field("License Office", person["issued_district"], ry)
-    ry = lic_field("D.O.B.", person["dob"], ry)
-    ry = lic_field("F/H Name",
-                   f"{person['full_name']} ko Bau", ry)
-    ry = lic_field("Citizenship No.",
-                   person["citizenship_no"], ry)
-    ry = lic_field("Phone No.",
-                   f"98{random.randint(10000000, 99999999)}", ry)
-    ry = lic_field("Category", "A", ry)
+    PHW, PHH = 105, 118
+    PHX, PHY = W-PHW-12, 72
+    draw.rectangle([PHX,PHY,PHX+PHW,PHY+PHH], fill="#E0E0E0", outline="#CC0000", width=2)
+    draw.text((PHX+PHW//2, PHY+PHH//2), "Photo", font=f["r12"], fill="#888", anchor="mm")
 
-    # Photo box — top right
-    ph_w, ph_h = 100, 110
-    ph_x, ph_y = w - ph_w - 15, 75
-    draw.rectangle(
-        [ph_x, ph_y, ph_x + ph_w, ph_y + ph_h],
-        fill="#EEEEEE", outline="#CC0000", width=2
-    )
-    draw.text(
-        (ph_x + ph_w//2, ph_y + ph_h//2),
-        "Photo", font=fonts["small"], fill="#888888", anchor="mm"
-    )
+    draw.line([(14,H-90),(W-14,H-90)], fill="#1B5E20", width=2)
+    SBY = H-86
 
-    # Two signature boxes — bottom
-    draw.line([(15, h-90), (w-15, h-90)], fill="#2E7D32", width=1)
+    draw.rectangle([18,SBY,225,H-12], outline="#1B5E20", width=1, fill="#FAFAFA")
+    draw.text((120, SBY+6), "Issued By", font=f["b12"], fill="#000", anchor="mt")
+    signature_scribble(draw, 28, SBY+28, w=110, h=22, color="#000",
+                       seed=hash(person["license_no"]))
 
-    # Left signature box
-    sig_box_y = h - 85
-    draw.rectangle([20, sig_box_y, 220, h-15],
-                   outline="#2E7D32", width=1, fill="white")
-    draw.text((120, sig_box_y + 8), "Issued By",
-              font=fonts["small_bold"], fill="#000000", anchor="mt")
-    # Signature scribble
-    for j in range(3):
-        draw.arc(
-            [30 + j*35, sig_box_y + 28,
-             60 + j*35, sig_box_y + 48],
-            start=20, end=200, fill="#000000", width=2
-        )
+    MCX, MCY = W//2, H-48
+    draw.ellipse([MCX-30,MCY-14,MCX+30,MCY+14], fill="#8B6914")
+    draw.ellipse([MCX-18,MCY-20,MCX+18,MCY-8],  fill="#8B6914")
 
-    # Right signature box
-    draw.rectangle([w-220, sig_box_y, w-20, h-15],
-                   outline="#2E7D32", width=1, fill="white")
-    draw.text((w-120, sig_box_y + 8), "Signature of Holder",
-              font=fonts["small_bold"], fill="#000000", anchor="mt")
+    draw.rectangle([W-228,SBY,W-16,H-12], outline="#1B5E20", width=1, fill="#FAFAFA")
+    draw.text((W-122, SBY+6), "Signature of Holder", font=f["b12"], fill="#000", anchor="mt")
+    signature_scribble(draw, W-215, SBY+28, w=115, h=22, color="#000",
+                       seed=hash(person["full_name"])^99)
 
-    return img
+    return scan_effect(img)
 
 
 # ─────────────────────────────────────────────
-# PUBLIC API — used by generate_dataset.py
+# PUBLIC API
 # ─────────────────────────────────────────────
-def build_citizenship_card(person: dict, size=(700, 480)) -> Image.Image:
-    """
-    Returns a combined image: citizenship front on top, back below.
-    This matches how real photos are taken — both sides captured.
-    """
-    front = build_citizenship_front(person, size)
-    back = build_citizenship_back(person, size)
+def build_citizenship_card(person: dict) -> Image.Image:
+    front = build_citizenship_front(person)
+    back  = build_citizenship_back(person)
+    out   = Image.new("RGB", (720, 510*2+12), "#777777")
+    out.paste(front, (0,0))
+    out.paste(back,  (0,522))
+    return out
 
-    combined = Image.new("RGB", (size[0], size[1] * 2 + 10), color="#888888")
-    combined.paste(front, (0, 0))
-    combined.paste(back, (0, size[1] + 10))
-    return combined
-
+#(build_citizenship_card(generate_person())).show()
+#(build_driving_license(generate_person())).show()
+#(build_pan_card(generate_person())).show()
